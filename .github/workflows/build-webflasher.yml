@@ -1,0 +1,86 @@
+name: Build CYD Aquarium Web Flasher
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install PlatformIO and esptool
+        run: |
+          pip install platformio esptool
+
+      - name: Build Firmware
+        run: |
+          pio run -e esp32-2432s028r
+
+      - name: Merge Binary for 0x0 Flashing
+        run: |
+          mkdir -p webflasher
+          python -m esptool --chip esp32 merge_bin \
+            -o webflasher/firmware.bin \
+            --flash_mode dio --flash_freq 40m --flash_size 4MB \
+            0x1000 .pio/build/esp32-2432s028r/bootloader.bin \
+            0x8000 .pio/build/esp32-2432s028r/partitions.bin \
+            0x10000 .pio/build/esp32-2432s028r/firmware.bin
+
+      - name: Create Web Flasher Page
+        run: |
+          cat << 'EOF' > webflasher/manifest.json
+          {
+            "name": "ESP32 CYD Aquarium",
+            "version": "1.0.0",
+            "builds": [
+              {
+                "chipFamily": "ESP32",
+                "parts": [
+                  { "path": "firmware.bin", "offset": 0 }
+                ]
+              }
+            ]
+          }
+          EOF
+
+          cat << 'EOF' > webflasher/index.html
+          <!DOCTYPE html>
+          <html lang="zh-TW">
+          <head>
+            <meta charset="UTF-8" />
+            <title>ESP32 CYD Aquarium Web Flasher</title>
+            <script type="module" src="https://unpkg.com/esp-web-tools@10/dist/web/install-button.js?module"></script>
+            <style>
+              body { font-family: sans-serif; background: #0b132b; color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100vh; margin: 0; }
+              .card { background: #1c2541; padding: 2rem 3rem; border-radius: 12px; text-align: center; box-shadow: 0 8px 24px rgba(0,0,0,0.4); }
+              h1 { margin-top: 0; color: #5bc0be; }
+            </style>
+          </head>
+          <body>
+            <div class="card">
+              <h1>ESP32 CYD 像素水族箱燒錄器</h1>
+              <p>請使用 Chrome / Edge 瀏覽器，接上 ESP32-2432S028R 後點擊下方按鈕：</p>
+              <esp-web-install-button manifest="./manifest.json"></esp-web-install-button>
+            </div>
+          </body>
+          </html>
+          EOF
+
+      - name: Deploy to GitHub Pages
+        uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: ./webflasher
