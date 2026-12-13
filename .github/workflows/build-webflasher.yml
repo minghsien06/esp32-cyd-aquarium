@@ -25,23 +25,72 @@ jobs:
         run: |
           pip install platformio esptool
 
-      - name: Fix Case Sensitivity for Linux
+      - name: Auto-fix Case Sensitivity for Linux
         run: |
-          sed -i 's/<scd40.h>/<SCD40.h>/g' lib/Aquarium/Aquarium.h
+          python3 -c '
+          import os, re
+          # 建立專案內所有 .h 檔名的小寫對照表
+          header_map = {}
+          for root, _, files in os.walk("."):
+              if ".git" in root or ".pio" in root:
+                  continue
+              for f in files:
+                  if f.endswith((".h", ".hpp")):
+                      header_map[f.lower()] = f
 
-      - name: Build Firmware
+          # 掃描並修正所有程式碼中的 #include 大小寫
+          pattern = re.compile(r"(#include\s*[<\"])([^>\"]+)([>\"])")
+          for root, _, files in os.walk("."):
+              if ".git" in root or ".pio" in root:
+                  continue
+              for f in files:
+                  if f.endswith((".cpp", ".c", ".h", ".hpp", ".ino")):
+                      path = os.path.join(root, f)
+                      with open(path, "r", encoding="utf-8", errors="ignore") as fp:
+                          content = fp.read()
+                      def repl(m):
+                          prefix, inc, suffix = m.groups()
+                          parts = inc.split("/")
+                          base = parts[-1].lower()
+                          if base in header_map:
+                              parts[-1] = header_map[base]
+                          return prefix + "/".join(parts) + suffix
+                      new_content = pattern.sub(repl, content)
+                      if new_content != content:
+                          with open(path, "w", encoding="utf-8") as fp:
+                              fp.write(new_content)
+                          print(f"Fixed includes in {path}")
+          '
+
+      - name: Build Firmware and LittleFS
         run: |
           pio run -e esp32-2432s028r
+          pio run -e esp32-2432s028r -t buildfs
 
       - name: Merge Binary for 0x0 Flashing
         run: |
           mkdir -p webflasher
-          python -m esptool --chip esp32 merge_bin \
-            -o webflasher/firmware.bin \
-            --flash_mode dio --flash_freq 40m --flash_size 4MB \
-            0x1000 .pio/build/esp32-2432s028r/bootloader.bin \
-            0x8000 .pio/build/esp32-2432s028r/partitions.bin \
-            0x10000 .pio/build/esp32-2432s028r/firmware.bin
+          # 讀取 partitions_custom.csv 取得 littlefs 分區位址 (預設 0x290000)
+          FS_OFFSET=$(grep -iE "spiffs|littlefs" partitions_custom.csv | awk -F',' '{print $4}' | tr -d ' ' || echo "0x290000")
+          [ -z "$FS_OFFSET" ] && FS_OFFSET="0x290000"
+          echo "Using LittleFS offset: $FS_OFFSET"
+
+          if [ -f ".pio/build/esp32-2432s028r/littlefs.bin" ]; then
+            python -m esptool --chip esp32 merge-bin \
+              -o webflasher/firmware.bin \
+              --flash-mode dio --flash-freq 40m --flash-size 4MB \
+              0x1000 .pio/build/esp32-2432s028r/bootloader.bin \
+              0x8000 .pio/build/esp32-2432s028r/partitions.bin \
+              0x10000 .pio/build/esp32-2432s028r/firmware.bin \
+              $FS_OFFSET .pio/build/esp32-2432s028r/littlefs.bin
+          else
+            python -m esptool --chip esp32 merge-bin \
+              -o webflasher/firmware.bin \
+              --flash-mode dio --flash-freq 40m --flash-size 4MB \
+              0x1000 .pio/build/esp32-2432s028r/bootloader.bin \
+              0x8000 .pio/build/esp32-2432s028r/partitions.bin \
+              0x10000 .pio/build/esp32-2432s028r/firmware.bin
+          fi
 
       - name: Create Web Flasher Page
         run: |
