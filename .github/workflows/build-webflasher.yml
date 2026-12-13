@@ -25,6 +25,10 @@ jobs:
         run: |
           pip install platformio esptool
 
+      - name: Fix Case Sensitivity for Linux
+        run: |
+          sed -i 's/<scd40.h>/<SCD40.h>/g' lib/Aquarium/Aquarium.h
+
       - name: Build Firmware
         run: |
           pio run -e esp32-2432s028r
