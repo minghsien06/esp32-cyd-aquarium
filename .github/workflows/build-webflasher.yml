@@ -73,26 +73,12 @@ jobs:
       - name: Merge Binary for 0x0 Flashing
         run: |
           mkdir -p webflasher
-          FS_OFFSET=$(grep -iE "spiffs|littlefs" partitions_custom.csv | awk -F',' '{print $4}' | tr -d ' ' || echo "0x290000")
-          [ -z "$FS_OFFSET" ] && FS_OFFSET="0x290000"
-          echo "Using LittleFS offset: $FS_OFFSET"
-
-          if [ -f ".pio/build/esp32-2432s028r/littlefs.bin" ]; then
-            python -m esptool --chip esp32 merge-bin \
-              -o webflasher/firmware.bin \
-              --flash-mode dio --flash-freq 40m --flash-size 4MB \
-              0x1000 .pio/build/esp32-2432s028r/bootloader.bin \
-              0x8000 .pio/build/esp32-2432s028r/partitions.bin \
-              0x10000 .pio/build/esp32-2432s028r/firmware.bin \
-              $FS_OFFSET .pio/build/esp32-2432s028r/littlefs.bin
-          else
-            python -m esptool --chip esp32 merge-bin \
-              -o webflasher/firmware.bin \
-              --flash-mode dio --flash-freq 40m --flash-size 4MB \
-              0x1000 .pio/build/esp32-2432s028r/bootloader.bin \
-              0x8000 .pio/build/esp32-2432s028r/partitions.bin \
-              0x10000 .pio/build/esp32-2432s028r/firmware.bin
-          fi
+          python -m esptool --chip esp32 merge-bin \
+            -o webflasher/firmware.bin \
+            --flash-mode dio --flash-freq 40m --flash-size 4MB \
+            0x1000 .pio/build/esp32-2432s028r/bootloader.bin \
+            0x8000 .pio/build/esp32-2432s028r/partitions.bin \
+            0x10000 .pio/build/esp32-2432s028r/firmware.bin
 
       - name: Create Web Flasher Page
         run: |
