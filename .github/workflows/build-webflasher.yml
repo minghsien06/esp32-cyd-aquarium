@@ -29,7 +29,6 @@ jobs:
         run: |
           python3 -c '
           import os, re
-          # 建立專案內所有 .h 檔名的小寫對照表
           header_map = {}
           for root, _, files in os.walk("."):
               if ".git" in root or ".pio" in root:
@@ -38,7 +37,6 @@ jobs:
                   if f.endswith((".h", ".hpp")):
                       header_map[f.lower()] = f
 
-          # 掃描並修正所有程式碼中的 #include 大小寫
           pattern = re.compile(r"(#include\s*[<\"])([^>\"]+)([>\"])")
           for root, _, files in os.walk("."):
               if ".git" in root or ".pio" in root:
@@ -62,6 +60,11 @@ jobs:
                           print(f"Fixed includes in {path}")
           '
 
+      - name: Install Deps and Patch TFT_eSPI for ESP32 Core 3.x
+        run: |
+          pio pkg install -e esp32-2432s028r
+          find .pio/libdeps -type f \( -name "*.c" -o -name "*.cpp" -o -name "*.h" \) -exec sed -i 's/HSPI_HOST/SPI2_HOST/g; s/VSPI_HOST/SPI3_HOST/g' {} +
+
       - name: Build Firmware and LittleFS
         run: |
           pio run -e esp32-2432s028r
@@ -70,7 +73,6 @@ jobs:
       - name: Merge Binary for 0x0 Flashing
         run: |
           mkdir -p webflasher
-          # 讀取 partitions_custom.csv 取得 littlefs 分區位址 (預設 0x290000)
           FS_OFFSET=$(grep -iE "spiffs|littlefs" partitions_custom.csv | awk -F',' '{print $4}' | tr -d ' ' || echo "0x290000")
           [ -z "$FS_OFFSET" ] && FS_OFFSET="0x290000"
           echo "Using LittleFS offset: $FS_OFFSET"
